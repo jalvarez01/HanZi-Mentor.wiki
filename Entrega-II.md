@@ -126,3 +126,22 @@ curl -X POST http://localhost/api/v2/sesiones/ -H "Content-Type: application/jso
   -d '{"usuario_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6", "nivel_hsk": 1, "duracion_min": 10}'
 docker compose logs nginx   # cada línea muestra a qué servicio fue la petición
 ```
+
+## 3. Resiliencia y UX
+
+### Auditoría de UX y accesibilidad 
+
+El frontend se auditó antes y después del rediseño (PR #26), con
+Playwright, axe-core (WCAG 2.1 AA) y una medición propia del contraste
+sobre píxeles, en las cinco páginas, en 375 y 1280 px, y en los estados de
+carga, vacío, error, foco e idioma. Detalle, capturas lado a lado y cómo
+reproducirlo: **[Auditoría UI/UX](Auditoria-UX)**.
+
+| | Antes del #26 | Después del #26 | Con las correcciones |
+|---|:---:|:---:|:---:|
+| Páginas con violaciones axe en 375 px | 5 de 5 | 5 de 5 | **0 de 5** |
+| Textos con contraste insuficiente (medido en píxeles) | 37 | 78 | **5** (solo en 1280) |
+| Focos tapados por la barra inferior | 20 | 17 | **0** |
+
+Se corrigieron 10 hallazgos (H1 a H10) y uno en parte (H11). Quedan
+cuatro pendientes documentados (H11 a H14).
