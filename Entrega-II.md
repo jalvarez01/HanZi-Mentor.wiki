@@ -1,62 +1,59 @@
 # Entrega 2 — Migración a Microservicios, Integración y Resiliencia
-
+ 
 Documentación de la Entrega 2 de HanZi Mentor: el paso del monolito Django a
 un ecosistema híbrido de microservicios Flask detrás de Nginx, desplegado en
 AWS Academy, con integración con un equipo aliado y una API de terceros,
 tareas asíncronas e internacionalización.
-
-> **Estado de esta página (04/11/2026):** por ahora incluye las correcciones
-> de la Entrega 1, la justificación del bono de excelencia, que se adelantó
-> para revisarla antes del Parcial 02, la auditoría de UX y accesibilidad, y
-> la arquitectura con sus diagramas (el de despliegue se confirma con la
-> instancia de AWS). Las secciones de servicios (aliado y API de terceros),
-> despliegue en AWS, tareas asíncronas y evidencias se agregan antes de la
-> entrega del 12 de noviembre.
-
+ 
+> **Estado de esta página (11/11/2026):** incluye las correcciones de la
+> Entrega 1, el bono de excelencia, la auditoría de UX y accesibilidad, la
+> arquitectura con sus diagramas, el despliegue en AWS con su evidencia, la
+> API de terceros, las tareas asíncronas y el servicio para el equipo aliado.
+> Solo falta el consumo del servicio del equipo aliado desde HanZi Mentor.
+ 
 ---
-
+ 
 ## 1. Correcciones de la Entrega 1
-
+ 
 La sustentación de la Entrega 1 no generó correcciones: el profesor no
 notificó observaciones sobre el código, la arquitectura ni la documentación
 entregada. Por eso no hay ajustes pendientes, y la condición de la rúbrica
 (implementar el 100 % de las correcciones de la Entrega 1 para que esta
 entrega sea revisada) se cumple sin cambios.
-
+ 
 | Observación del profesor | Estado | Evidencia |
 |--------------------------|--------|-----------|
 | Ninguna en la sustentación de la Entrega 1 | No aplica | — |
-
+ 
 Si el profesor notifica alguna corrección después, se agregará a esta tabla
 con el commit o el Pull Request que la resuelve.
-
+ 
 ---
-
+ 
 ## 2. Bono de excelencia: más del 70 % migrado a microservicios
-
+ 
 El enunciado exime del Parcial 02 a los equipos que migren más del 70 % de
 sus servicios y lógica de negocio a microservicios funcionales e
 independientes. HanZi Mentor migró a Flask **todos los endpoints de negocio
 del monolito**: el 100 % de los módulos existentes y el 92 % si se cuentan
 también los módulos nuevos de esta entrega.
-
+ 
 ### Cómo se mide
-
+ 
 Cada módulo pesa tanto como **endpoints de negocio** tenía en el monolito
 (inventario del 23/10/2026). Un módulo cuenta como migrado solo si cumple
 todo esto:
-
+ 
 - Servicio Flask propio, con su Dockerfile.
 - Base de datos propia si guarda estado (un PostgreSQL compartido con una
-  base por servicio: `db_catalogo`, `db_progreso`, `db_sesiones`). Si no
-  guarda estado, sin base.
+  base por servicio: `db_catalogo`, `db_progreso`, `db_sesiones` y
+  `db_suscripciones`). Si no guarda estado, sin base.
 - `GET /health`, errores en JSON y pruebas con pytest.
 - Ningún `import django`: la lógica se copió y se adaptó, no se importa.
 - Ruta `/api/v2/...` publicada en Nginx.
 - Al menos un consumidor real: el frontend u otro servicio.
-
 ### Módulos
-
+ 
 | Módulo | Origen (Django) | Microservicio | Rutas v2 | Peso | Estado | Evidencia | Lo consume |
 |--------|-----------------|---------------|----------|:----:|--------|-----------|------------|
 | Validación de trazos | `contenido` | `trazos-flask` | `POST /api/v2/trazos/validar/` | 1 | Migrado | PR #20 (`3eef230`) | `evaluacion-flask` |
@@ -71,47 +68,64 @@ todo esto:
 | Servicio para el equipo aliado | Nuevo | `catalogo-flask` | `GET /api/v2/publico/resumen/` | 1 | En progreso | PR #38 | Pendiente: equipo aliado |
 | Reportes y notificaciones | Nuevo | `flask_reportes` + worker de Celery | `/api/v2/reportes/` | 1 | Migrado | PR #42 (`f0b21cf`), consumo en PR #46 (`7c4b021`) | Frontend (Progreso) |
 | Suscripciones Free y Premium (RF-USR-01) | Nuevo | `suscripciones-flask` | `/api/v2/suscripciones/` (planes, consulta, activar, renovar, cancelar, pagos) | 1 | Migrado | PR #55 | Frontend (Practicar y Progreso) |
-
+ 
 Los dos módulos con peso 0 no tienen endpoints de negocio propios:
-
+ 
 - **Agente tutor**: es el motor que arma las sesiones. Su versión
   determinista (`MOCK`) se portó dentro de `sesiones-flask` (`motores.py`);
   la versión con LangGraph, que llama a un modelo de IA, sigue en
   `agente-tutor` y solo la usa la ruta v1.
 - **Usuarios**: el servicio solo expone el panel `admin/` de Django.
-
 ### Resultado
-
+ 
 | Cálculo | Peso migrado | Peso total | Porcentaje |
 |---------|:------------:|:----------:|:----------:|
 | Solo los módulos que existían en el monolito | 9 | 9 | **100 %** |
 | Todos los módulos, incluidos los nuevos de esta entrega | 12 | 13 | **92 %** |
-
+ 
 Los dos cálculos superan la meta del 70 %. Cuando el equipo aliado consuma
 el servicio público (T14), el segundo sube a 100 %.
-
+ 
 ### Coexistencia con el monolito (Strangler Pattern)
-
+ 
 El frontend y los servicios ya usan solo las rutas `/api/v2/`. Las rutas
 `/api/v1/` de `contenido` y `agente-tutor` siguen publicadas en Nginx como
 respaldo, como pide el patrón: si un servicio nuevo falla, v1 todavía
 responde. Se retirarán cuando se apaguen esos servicios Django.
-
+ 
 ### Verificación
-
-Verificado el 26/10/2026 sobre `development` (commit `728db41`), en local
-con Docker. El consumo de `ejemplos-flask` desde la pantalla de Trazos
-(PR #37) se verificó el mismo día en el navegador, en español y en inglés.
-Falta repetirlo en la instancia de AWS.
-
-- `docker compose up -d --build` levanta los 11 contenedores y todos los
+ 
+Verificado el 11/11/2026 en la instancia de AWS, sobre `main` (commit
+`e3425c3`). El detalle y las capturas están en
+[Despliegue en AWS](#despliegue-en-aws).
+ 
+- `docker compose up -d --build` levanta los 15 contenedores y todos los
   que tienen healthcheck quedan `healthy`.
-- Pruebas de cada servicio con pytest: 21 (trazos), 71 (catálogo),
-  67 (progreso), 89 (sesiones), 85 (evaluación) y 42 (ejemplos); 375 en
-  total, todas pasan.
-- Ninguno de los seis servicios importa Django.
-- Cada ruta v2 responde a través de Nginx, en un flujo real:
-
+- Pruebas con pytest (Django con su runner de tests), todas pasan:
+| Servicio | Tests |
+|----------|------:|
+| catalogo-flask | 117 |
+| progreso-flask | 248 |
+| sesiones-flask | 250 |
+| evaluacion-flask | 247 |
+| trazos-flask | 55 |
+| ejemplos-flask | 46 (+1 que se salta: la prueba en vivo contra Tatoeba) |
+| reportes-flask | 75 |
+| suscripciones-flask | 84 |
+| flask-base | 19 |
+| contenido | 39 |
+| agente-tutor | 53 |
+| **Total** | **1233** |
+ 
+- Ninguno de los ocho servicios Flask importa Django.
+- En AWS, `GET /api/v1/caracteres/` responde 200 con `DJANGO_DEBUG=0` (el
+  respaldo v1 sigue activo), el adaptador de Tatoeba devuelve oraciones y
+  `GET /api/v2/publico/resumen/` responde
+  ([`infra.txt`](https://github.com/jalvarez01/HanZi-Mentor/blob/main/tools/auditoria-ux/reportes/despliegue/infra.txt)).
+La primera verificación se hizo el 26/10/2026 sobre `development` (commit
+`728db41`), en local con Docker. Cada ruta v2 respondió a través de Nginx,
+en un flujo real:
+ 
 | Petición por Nginx | Respuesta |
 |--------------------|-----------|
 | `GET /api/v2/caracteres/?nivel=1&limite=3` | 200, 一 七 三 |
@@ -124,9 +138,9 @@ Falta repetirlo en la instancia de AWS.
 | `POST /api/v2/evaluacion/` (pinyin) | 200, `acerto: true` |
 | `GET /api/v2/caracteres/?limite=abc` con `Accept-Language: en` | 400 en JSON, mensaje en inglés |
 | `GET /api/v1/caracteres/` | 200, el respaldo v1 sigue activo |
-
+ 
 Para repetirlo:
-
+ 
 ```bash
 docker compose up -d --build
 docker compose ps
@@ -135,41 +149,41 @@ curl -X POST http://localhost/api/v2/sesiones/ -H "Content-Type: application/jso
   -d '{"usuario_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6", "nivel_hsk": 1, "duracion_min": 10}'
 docker compose logs nginx   # cada línea muestra a qué servicio fue la petición
 ```
-
+ 
 ---
-
+ 
 ## 3. Resiliencia y UX
-
+ 
 ### Auditoría de UX y accesibilidad (T24)
-
+ 
 El frontend se auditó antes y después del rediseño (PR #26), con
 Playwright, axe-core (WCAG 2.1 AA) y una medición propia del contraste
 sobre píxeles, en las cinco páginas, en 375 y 1280 px, y en los estados de
 carga, vacío, error, foco e idioma. Detalle, capturas lado a lado y cómo
 reproducirlo: **[Auditoría UX](Auditoria-UX.md)**.
-
+ 
 | | Antes del #26 | Después del #26 | Con las correcciones |
 |---|:---:|:---:|:---:|
 | Páginas con violaciones axe en 375 px | 5 de 5 | 5 de 5 | **0 de 5** |
 | Textos con contraste insuficiente (medido en píxeles) | 37 | 78 | **5** (solo en 1280) |
 | Focos tapados por la barra inferior | 20 | 17 | **0** |
-
+ 
 Se corrigieron 10 hallazgos (H1 a H10) y uno en parte (H11). Quedan
 cuatro pendientes documentados (H11 a H14).
-
+ 
 ---
-
+ 
 ## 4. Arquitectura
-
+ 
 Los diagramas están en [Mermaid](https://mermaid.js.org/): son texto dentro
 de esta página y GitHub los dibuja, así que se actualizan con el código en
 el mismo Pull Request.
-
+ 
 ### Antes y después del Strangler Pattern
-
+ 
 En la Entrega 1, el frontend llamaba directamente a tres proyectos Django,
 cada uno en su puerto:
-
+ 
 ```mermaid
 flowchart LR
     app(["Frontend React"])
@@ -179,11 +193,11 @@ flowchart LR
     contenido --> db1[("SQLite")]
     tutor --> db2[("SQLite")]
 ```
-
+ 
 En la Entrega 2, todo entra por Nginx. Las rutas `/api/v2/` van a los
 microservicios Flask, que son los que usa la aplicación; las `/api/v1/`
 siguen llegando a Django como respaldo:
-
+ 
 ```mermaid
 flowchart LR
     app(["Frontend React"]) --> nginx["Nginx<br/>gateway"]
@@ -192,28 +206,28 @@ flowchart LR
     v2 --> redis[("Redis<br/>broker de Celery")]
     redis --> worker["worker<br/>Celery"]
 ```
-
+ 
 ### Contenedores
-
+ 
 Las 15 piezas que levanta `docker-compose.yml` y cómo se comunican. Solo
 Nginx publica un puerto; el resto solo es accesible dentro de la red de
 Docker.
-
+ 
 ```mermaid
 flowchart TB
     usuario(["Navegador o celular"])
     aliado(["Equipo aliado"])
     tatoeba(["API de Tatoeba"])
-
+ 
     subgraph docker["Docker Compose: misma red interna"]
         nginx["nginx<br/>gateway, puerto 80"]
         frontend["frontend<br/>PWA React"]
-
+ 
         subgraph v1["v1: Django, respaldo del Strangler"]
             contenido["contenido"]
             tutor["agente_tutor<br/>con el tutor LangGraph"]
         end
-
+ 
         subgraph v2["v2: microservicios Flask"]
             catalogo["flask_catalogo<br/>caracteres, lecciones y resumen público"]
             sesiones["flask_sesiones"]
@@ -224,19 +238,19 @@ flowchart TB
             reportes["flask_reportes"]
             suscripciones["flask_suscripciones<br/>planes Free y Premium"]
         end
-
+ 
         redis[("redis<br/>broker y resultados")]
         worker["worker<br/>Celery"]
         db[("PostgreSQL db<br/>una base por servicio")]
         sqlite[("SQLite de agente_tutor")]
     end
-
+ 
     usuario -->|"HTTP :80"| nginx
     aliado -->|"/api/v2/publico/resumen/"| nginx
     nginx -->|"/"| frontend
     nginx -->|"/api/v1/"| v1
     nginx -->|"/api/v2/"| v2
-
+ 
     sesiones -->|"HTTP"| catalogo
     sesiones -->|"HTTP"| progreso
     sesiones -->|"notificar_sesion_lista"| redis
@@ -248,7 +262,7 @@ flowchart TB
     ejemplos -->|"Adapter"| tatoeba
     tutor -->|"HTTP"| catalogo
     tutor -->|"validar trazos"| contenido
-
+ 
     contenido --> db
     catalogo --> db
     progreso --> db
@@ -256,41 +270,90 @@ flowchart TB
     suscripciones --> db
     tutor --> sqlite
 ```
-
+ 
 Las bases de los servicios Flask son `db_catalogo`, `db_progreso`,
 `db_sesiones` y `db_suscripciones`, en el mismo servidor PostgreSQL que la de `contenido`.
 `flask_trazos`, `flask_evaluacion` y `flask_ejemplos` no guardan estado.
-
+ 
 ### Despliegue en AWS
-
-> Pendiente de confirmar con el despliegue (T32 a T34): la IP elástica y las
-> reglas definitivas del security group.
-
+ 
+La app está desplegada en **http://52.44.136.85/**, desde la rama `main`
+(commit `e3425c3`).
+ 
+- Instancia EC2 t3.medium, Ubuntu 24.04, región us-east-1, disco de 30 GB gp3.
+- Security group: puerto 80 (HTTP) abierto; puerto 22 (SSH) solo desde una IP.
 ```mermaid
 flowchart LR
     usuario(["Usuario"]) -->|"HTTP :80"| eip
     aliado(["Equipo aliado"]) -->|"HTTP :80"| eip
-
+ 
     subgraph aws["AWS Academy, us-east-1"]
-        eip["IP elástica"] --> sg{{"Security group<br/>entrada: 80 HTTP y 22 SSH"}}
-        subgraph ec2["EC2 t3.medium con Docker y Compose"]
+        eip["IP pública 52.44.136.85"] --> sg{{"Security group<br/>80 abierto; 22 solo para una IP"}}
+        subgraph ec2["EC2 t3.medium, Ubuntu 24.04, 30 GB gp3,<br/>con Docker y Compose"]
             nginx["nginx :80"]
             resto["frontend, Django, microservicios Flask,<br/>PostgreSQL, Redis y worker de Celery"]
         end
         sg --> nginx
         nginx --> resto
     end
-
+ 
     resto -->|"HTTPS saliente"| tatoeba(["api.tatoeba.org"])
 ```
-
+ 
+Pasos en la instancia, con Docker y Docker Compose instalados:
+ 
+1. Clonar `main`: `git clone https://github.com/jalvarez01/HanZi-Mentor.git`.
+2. Crear el `.env` desde `.env.example` y cambiar estas variables (los
+   valores no se publican):
+   - `DJANGO_DEBUG=0`;
+   - `ALLOWED_HOSTS`: la IP pública, más `localhost,contenido,agente_tutor`;
+   - `CONTENIDO_SECRET_KEY` y `TUTOR_SECRET_KEY`: una clave nueva para cada
+     una, obligatorias con `DJANGO_DEBUG=0`;
+   - `POSTGRES_PASSWORD`: una contraseña nueva;
+   - `TATOEBA_TIMEOUT=8` (el ejemplo trae 3).
+3. `docker compose up -d --build`.
+**Limitación sin HTTPS.** La app se sirve por HTTP en la IP, que no es un
+contexto seguro: el navegador no registra el service worker, así que la PWA
+no se instala ni funciona sin conexión. El resto funciona igual; el UUID del
+estudiante se genera con `crypto.getRandomValues`, que sí existe sin HTTPS.
+ 
+#### Evidencia
+ 
+La app abierta en el navegador con la IP pública en la barra de dirección:
+ 
+![Navegador con http://52.44.136.85/ en la barra de dirección](img/despliegue/navegador-ip.png)
+ 
+El recorrido lo hace
+[`tools/auditoria-ux/despliegue.mjs`](https://github.com/jalvarez01/HanZi-Mentor/blob/main/tools/auditoria-ux/despliegue.mjs)
+contra la IP pública, con un usuario nuevo creado por la app: Inicio sin
+errores en la consola, dos sesiones de Práctica, Trazos con oraciones de
+Tatoeba, patrones de error y repasos en Progreso, el reporte asíncrono, el
+cambio a inglés y Premium con la tarjeta de prueba. axe-core (WCAG 2.1 AA) a
+375 px no encontró violaciones en ninguna pantalla. El resultado de cada paso
+está en
+[`resumen.json`](https://github.com/jalvarez01/HanZi-Mentor/blob/main/tools/auditoria-ux/reportes/despliegue/resumen.json)
+y el estado de los contenedores y las respuestas de la API en
+[`infra.txt`](https://github.com/jalvarez01/HanZi-Mentor/blob/main/tools/auditoria-ux/reportes/despliegue/infra.txt).
+ 
+Fin de la segunda sesión, con el desempeño y el patrón principal:
+ 
+![Fin de la segunda sesión de Práctica en producción, 375 px](img/despliegue/c-fin-segunda-sesion-375.png)
+ 
+Progreso con los patrones de error de las dos sesiones:
+ 
+![Tus patrones de error en producción, 1280 px](img/despliegue/e-progreso-patrones-1280.png)
+ 
+Trazos con las oraciones de Tatoeba que entrega `flask_ejemplos`:
+ 
+![Trazos con oraciones de Tatoeba en producción, 375 px](img/despliegue/d-trazos-tatoeba-375.png)
+ 
 ### Secuencia: crear una sesión adaptativa
-
+ 
 Es la versión actualizada del diagrama de la Entrega 1. Antes todo pasaba
 dentro de `agente-tutor`; ahora `flask_sesiones` pide el progreso y los
 caracteres a otros servicios por HTTP, guarda la sesión en su propia base y
 avisa por Redis que está lista.
-
+ 
 ```mermaid
 sequenceDiagram
     actor U as App (Practicar)
@@ -301,7 +364,7 @@ sequenceDiagram
     participant DB as db_sesiones
     participant B as Redis
     participant W as worker (Celery)
-
+ 
     U->>N: POST /api/v2/sesiones/ {usuario_id, nivel_hsk, duracion_min}
     N->>S: misma ruta
     S->>P: GET /api/v2/progreso/{usuario_id}/
@@ -316,7 +379,7 @@ sequenceDiagram
     S->>C: GET /api/v2/caracteres/?nivel=...&excluir=...&limite=...
     C-->>S: caracteres nuevos hasta completar 7 (al menos 1)
     S->>S: SesionEstudioBuilder valida y arma los ejercicios
-
+ 
     alt sesión inválida o nivel no desbloqueado
         S-->>U: 400 SESION_INVALIDA o NIVEL_NO_PERMITIDO (mensaje traducido)
     else sesión válida
@@ -325,16 +388,16 @@ sequenceDiagram
         B->>W: notificar_sesion_lista (log y lista de notificaciones)
         S-->>U: 201 sesión con sus ejercicios
     end
-
+ 
     Note over S,C: Si progreso o catálogo no responden, la sesión se arma igual<br/>con el progreso inicial o la lista local. El aviso aparece al responder<br/>un ejercicio si progreso no registra la respuesta.
 ```
-
+ 
 ### API de terceros con el patrón Adapter
-
+ 
 El caso de uso solo conoce la interfaz `ProveedorEjemplos`. La fábrica
 decide qué adaptador usar según la variable `PROVEEDOR_EJEMPLOS`, así que
 cambiar de proveedor no toca el caso de uso (inversión de dependencias).
-
+ 
 ```mermaid
 classDiagram
     direction LR
@@ -363,7 +426,7 @@ classDiagram
     crear_proveedor ..> AdaptadorTatoeba : crea
     crear_proveedor ..> EjemplosFalsos : crea
 ```
-
+ 
 ```mermaid
 sequenceDiagram
     participant F as Frontend (Trazos)
@@ -372,7 +435,7 @@ sequenceDiagram
     participant S as buscar_ejemplos
     participant A as AdaptadorTatoeba
     participant T as api.tatoeba.org
-
+ 
     F->>N: GET /api/v2/ejemplos/人/?lang=es&limite=3
     N->>R: misma ruta
     R->>S: hanzi, idioma y límite ya validados
@@ -385,22 +448,22 @@ sequenceDiagram
     A-->>S: lista de Ejemplo (texto simplificado, pinyin, traducción)
     S-->>R: hanzi, idioma, proveedor, atribución y ejemplos
     R-->>F: 200 JSON
-
-    Note over A,T: Si Tatoeba no responde en 3 s, el adaptador lanza<br/>ProveedorNoDisponible y el servicio responde 503 PROVEEDOR_NO_DISPONIBLE.
+ 
+    Note over A,T: Si Tatoeba no responde en TATOEBA_TIMEOUT (3 s por defecto,<br/>8 s en AWS), el adaptador lanza ProveedorNoDisponible<br/>y el servicio responde 503 PROVEEDOR_NO_DISPONIBLE.
 ```
-
+ 
 El mismo patrón se usa para los pagos de Premium (RF-USR-01):
 `suscripciones-flask` solo conoce el puerto `PasarelaPago` y la variable
 `PASARELA_PAGO` elige el adaptador. Hoy el único es `PasarelaSimulada`, que
 no mueve dinero; una pasarela real sería otro adaptador, sin tocar el caso
 de uso. Detalle en el
 [README del servicio](https://github.com/jalvarez01/HanZi-Mentor/blob/main/services/suscripciones-flask/README.md).
-
+ 
 ### Secuencia: tarea asíncrona (reporte de progreso)
-
+ 
 El reporte no se calcula en la petición: `flask_reportes` lo encola en
 Redis, el worker de Celery lo genera y el frontend consulta su estado.
-
+ 
 ```mermaid
 sequenceDiagram
     participant F as Frontend (Progreso)
@@ -409,14 +472,14 @@ sequenceDiagram
     participant B as Redis
     participant W as worker (Celery)
     participant P as flask_progreso
-
+ 
     F->>N: POST /api/v2/reportes/ {usuario_id}
     N->>R: misma ruta
     R->>B: guardar la marca del task_id y publicar la tarea
     R-->>F: 202 {task_id, estado: pendiente}
     B->>W: generar_reporte_progreso(usuario_id)
     W->>P: GET /api/v2/progreso/{usuario_id}/
-
+ 
     alt progreso responde
         P-->>W: progreso
         W->>B: resultado listo (caduca a las 24 h)
@@ -424,7 +487,7 @@ sequenceDiagram
         W->>W: reintenta tras 1, 2 y 4 s
         W->>B: estado error, DEPENDENCIA_NO_DISPONIBLE
     end
-
+ 
     loop cada 2 s, hasta 45 s
         F->>N: GET /api/v2/reportes/{task_id}/
         N->>R: misma ruta
@@ -432,24 +495,24 @@ sequenceDiagram
         R-->>F: pendiente, en_proceso, listo con el resultado, o error
     end
 ```
-
+ 
 ### Secuencia: servicio para el equipo aliado
-
+ 
 El equipo aliado consume el resumen público de `flask_catalogo`. El consumo
 del servicio del aliado desde HanZi Mentor (T26) se agrega cuando se acuerde
 el contrato (T03).
-
+ 
 ```mermaid
 sequenceDiagram
     participant A as App del equipo aliado
     participant N as Nginx
     participant C as flask_catalogo
     participant DB as db_catalogo
-
+ 
     A->>N: GET /api/v2/publico/resumen/?lang=es&nivel=2
     N->>C: misma ruta
     C->>C: validar lang y nivel
-
+ 
     alt parámetro inválido
         C-->>A: 400 ENTRADA_INVALIDA, en el idioma de lang
     else parámetros válidos
@@ -458,3 +521,4 @@ sequenceDiagram
         C-->>A: 200 JSON con Access-Control-Allow-Origin: *
     end
 ```
+ 
